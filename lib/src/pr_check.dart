@@ -23,7 +23,7 @@ part 'pr_check_agent_docs.dart';
 part 'pr_check_rev_deps.dart';
 
 /// Pinned `package:cognitive_complexity` version used for `dart run` checks.
-const cognitiveComplexityPinnedVersion = '2.0.1';
+const cognitiveComplexityPinnedVersion = '2.1.0';
 
 /// Package specification passed to `dart run` for cognitive complexity checks.
 const cognitiveComplexityPackageSpec =
