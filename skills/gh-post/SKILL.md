@@ -152,7 +152,9 @@ Display the computed **3D Paranoia Classification** at the top of
   (published `pub.dev` packages) · `Ring 4A` (upstream Dart/Flutter framework &
   packages) · `Ring 4B` (upstream C++, Dart VM internals, WIMP, Skwasm engine).
   Default to `Review Mode: Standard` on `Ring 0-2` and `Review Mode: Deep` on
-  `Ring 3-4` or when `--deep` (`--paranoid`) is passed.
+  `Ring 3-4` or when `--deep` (`--paranoid`) is passed. On `Ring 4A/4B`, `Deep`
+  means high architectural skepticism and strict reviewer-budget discipline
+  (minimal diffs, no speculative test sprawl).
 - **Confidence (`High | Low`)**: `High` for familiar pure Dart, CLI, package &
   framework code; `Low` (forcing `Review Mode: Deep`) for unfamiliar C++, VM
   internals, or WIMP/Skwasm/engine plumbing.
@@ -194,9 +196,10 @@ read-only subagent given only its persona, role (`N=3`), and publish-form text:
      `git diff <base>...HEAD` and a test assertion so unimplemented exploration
      notes never leak into the summary.
 2. **Layer A (Internal Pre-Flight Brief in Chat, `<= 50` lines)**: Cover (1)
-   title & audience rationale, (2) code changes or root causes by file, (3)
-   tests executed + verified `#NNNNN` references, and (4) Step 3.5 verdict in
-   one line. Never leak Layer A's forensic trace into the outbound GitHub body.
+   title & audience rationale, (2) cumulative `Prod/Test LOC` and code changes
+   or root causes by file, (3) tests executed + verified `#NNNNN` references,
+   and (4) Step 3.5 verdict in one line. Never leak Layer A's forensic trace
+   into the outbound GitHub body.
 3. **Layer B (Outbound Payload Approval)**: Halt and prompt via `ask_question`:
    - Option 1: `(Recommended) Yes, create <issue|PR> via gh <issue|pr> create`
    - Option 2: `No, keep as draft only (let me edit/pre-chew the framing)`
