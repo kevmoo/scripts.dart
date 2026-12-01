@@ -84,6 +84,16 @@ Evaluate the text against these five failure modes that syntax regexes miss:
      label and flat prose paragraphs disappear, jarring shifts between nested
      sub-bullets in some sections and flat bold-lead bullets in others, or
      inline-code pills cluttering narrative prose.
+   - Flag mechanical template stamping and staccato chop: repeated per-section
+     scaffolding or applicability disclaimers (such as stamping identical
+     `"Skip this section unless..."` or conditional-guard lead-ins across
+     sections, or repeating cookie-cutter before/after code-wrapper phrases),
+     defensive triage preambles that delay the actual guide behind stacked
+     caveats, redundant negative restatements (`"so no extra step is needed"`),
+     or paragraphs crushed into monotonous short fact bricks stripped of causal
+     transitions (`because`, `however`, `so`). Do not flag uniform reference
+     schemas (such as CLI subcommand `Usage` / `Options` blocks in `readme`
+     docs).
    - Flag horizontal-scroll tables (`8+` columns) that overload scanning, and
      ambiguous `"the table"` references when two different tables appear within
      roughly 15 lines without naming which table is meant.
@@ -120,8 +130,8 @@ Tag every reported item on both axes:
     or buried ask, an internal contradiction, an omitted summary cohort, or
     unintelligible shorthand above the fold.
   - `"P1"`: Causes substantial scan tax, fourfold repetition, wall-of-bold
-    fatigue, altitude mismatch, bucket-stuffed user journeys, or unbacked range
-    guesses.
+    fatigue, mechanical template stamping or staccato chop, altitude mismatch,
+    bucket-stuffed user journeys, or unbacked range guesses.
   - `"P2"`: Notes minor local polish. Omit `"P2"` items whenever zero `"P0"` or
     `"P1"` issues exist.
 - **`certainty`**:
@@ -173,5 +183,6 @@ Allowed `category` values for `structural_and_contradiction_flaws`:
 - `"unbacked_range_or_fake_precision"`
 - `"cross_section_repetition"`
 - `"wall_of_bold_or_pill_fatigue"`
+- `"robotic_template_or_staccato_cadence"`
 - `"altitude_whiplash_or_bucket_stuffing"`
 - `"internal_contradiction"`

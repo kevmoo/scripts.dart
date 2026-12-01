@@ -935,4 +935,71 @@ Directory link [dir](file://${tempDir.path}) exists on disk.
       check(pillsCap['high']).equals(20.0);
     });
   });
+
+  group('Cadence and container directives', () {
+    test('flushes ::: container directive lines without merging prose', () {
+      const doc = '''
+:::important Upgrade to 3.50.1 or later
+Standard builds keep working cleanly across platforms.
+:::
+
+Follow-up paragraph stays separate.
+''';
+      final rep = assertProseSmells(doc, profile: ProseProfile.technical);
+      check(rep.stats.sentenceCount).equals(2);
+      check(rep.stats.proseWords).equals(11);
+    });
+
+    test('flags consecutive short (<9w) sentence clusters on non-readme '
+        'profiles', () {
+      const doc =
+          'Builds failed fast. Cache missed completely. Workers crashed hard. '
+          'Latency spiked sharply. Retries stalled queues. Alerts fired '
+          'nonstop.\n';
+      final tech = scanProseDocument(doc, profile: ProseProfile.technical);
+      final hit = tech.smells.singleWhere(
+        (s) => s.smellId == 'staccato-cadence',
+      );
+      check(hit.severity).equals(SmellSeverity.high);
+      check(hit.line).equals(1);
+
+      const fourRun =
+          'Builds failed fast. Cache missed twice. Retries stalled now. '
+          'Workers exited early. Operators inspected every failing shard '
+          'across the staging pool before restarting the queue worker.\n';
+      final sm = scanProseDocument(fourRun, profile: ProseProfile.technical);
+      check(
+        sm.smells.singleWhere((s) => s.smellId == 'staccato-cadence').severity,
+      ).equals(SmellSeverity.smell);
+
+      final readme = scanProseDocument(doc, profile: ProseProfile.readme);
+      check(readme.totalSmellCountsById.containsKey('staccato-cadence'))
+          .isFalse;
+    });
+
+    test('reports sentenceStdDevWords and flags flat doc cadence (<3.5w) '
+        'on non-readme docs', () {
+      final flat = List.generate(
+        22,
+        (i) =>
+            'Every single uniform sentence in block $i contains exactly '
+            'fourteen measured plain English words.',
+      ).join('\n\n');
+      final tech = scanProseDocument(flat, profile: ProseProfile.technical);
+      check(tech.stats.sentenceStdDevWords).equals(0.0);
+      check(
+        (tech.toJson()['stats'] as Map<String, Object?>)['sentenceStdDevWords'],
+      ).equals(0.0);
+      check(
+        tech.smells
+            .singleWhere((s) => s.smellId == 'staccato-cadence')
+            .severity,
+      ).equals(SmellSeverity.smell);
+      check(tech.formatText()).contains('sd 0.0w');
+
+      final readme = scanProseDocument(flat, profile: ProseProfile.readme);
+      check(readme.totalSmellCountsById.containsKey('staccato-cadence'))
+          .isFalse;
+    });
+  });
 }

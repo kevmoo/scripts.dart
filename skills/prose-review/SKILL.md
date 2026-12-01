@@ -84,12 +84,13 @@ cat /path/to/draft.md | kscripts prose-check --json -
    _(Fall back to `prose-check --json ...` if shimmed on `PATH`; pass
    `--format=text` for plain text.)_
    - Extracts vitality ratios (`proseWords`, `proseBlocks` including nested
-     sub-bullets, `sentenceMeanWords`, `pctOver30Words`, `pctWordsInParens`,
-     `pillsPer100Words`, `rawSymbolsPer100Words`, `boldLeadPct`,
-     `maxConsecutiveBoldLeads`, `maxTableCols`, `maxTableCellWords`),
-     profile-calibrated `thresholds`, `profileReason`, `totalSmellCountsById`,
-     and `line:column` hotspots in `~15 ms` (`~350 tokens`). Never leak
-     `prose-check` output into Step 3's blind reader.
+     sub-bullets, `sentenceMeanWords`, `sentenceStdDevWords`, `pctOver30Words`,
+     `pctWordsInParens`, `pillsPer100Words`, `rawSymbolsPer100Words`,
+     `boldLeadPct`, `maxConsecutiveBoldLeads`, `maxTableCols`,
+     `maxTableCellWords`), profile-calibrated `thresholds`, `profileReason`,
+     `totalSmellCountsById`, and `line:column` hotspots in `~15 ms`
+     (`~350 tokens`). Never leak `prose-check` output into Step 3's blind
+     reader.
 
 ### Step 2: Hotspot Sanity Check & Inquisitor Smell Dismissal
 
@@ -159,10 +160,11 @@ Every kept finding carries **both** an Urgency tier and a Certainty level:
   - `⚠️ P1 Scan Tax`: Systemic readability drag exceeding profile `thresholds`
     (`high`-severity `wall-of-bold` or non-uniform `smell`-tier bold walls,
     `high`-severity `paren-word-share`, `45w+` run-on or `2+` semicolon chains,
-    nested parens, `> 35w` table cells, `8+` column `wide-table` grids, `1D`
-    micro-table spam, narrative pill overload, uncited `~X%-Y%` guesses,
-    unanchored relative dates, `4x+` repetition, bucket-stuffed user journeys,
-    or TDD weeds in a spec).
+    `staccato-cadence`, nested parens, `> 35w` table cells, `8+` column
+    `wide-table` grids, `1D` micro-table spam, narrative pill overload, uncited
+    `~X%-Y%` guesses, unanchored relative dates, `4x+` repetition, repeated
+    per-section template wrappers or defensive preamble bloat, bucket-stuffed
+    user journeys, or TDD weeds in a spec).
   - `🧹 P2 Polish`: Isolated prose em-dashes, minor backtick nits, `6-7` column
     tables, or a single `29-35w` semicolon sentence. **Suppress `P2` completely
     if zero `P0` or `P1` findings exist!**
@@ -182,7 +184,7 @@ Every kept finding carries **both** an Urgency tier and a Certainty level:
 
 **Profile**: `<profile>` (`<profileReason>`) | **Ownership**: `<Tier 1 | Tier 2>` | **Verdict**: `<✅ Clean | ⚠️ Scan Tax | 🚨 Decision Blockers>`
 **30s Blind-Read**: `<Pass | Fail>` | **Ask**: `<inferred ask or UNCLEAR>` (Score: `<N>/10`)
-**Vitality**: `<proseWords>` words · mean `<X>`w/sent (`<Y>%` >30w) · parens `<Z>%` · bold `<B>%` of `<proseBlocks>` blocks (run `<R>`) · pills `<P>`/100w · tables `<T>` (max `<C>` cols, `<W>`w cell)
+**Vitality**: `<proseWords>` words · mean `<X>`w/sent (`sd <S>w`, `<Y>%` >30w) · parens `<Z>%` · bold `<B>%` of `<proseBlocks>` blocks (run `<R>`) · pills `<P>`/100w · tables `<T>` (max `<C>` cols, `<W>`w cell)
 **Inquisitor Filter**: Dismissed `<N>` benign hits (`<REFERENCE_IDIOM / INTENTIONAL_EMPHASIS / LOW_CERTAINTY_OPINION>`)
 
 ## Findings
@@ -216,17 +218,21 @@ available):
    `Medium`-certainty sections like a PRD `Technical Architecture` section
    without confirmation. **Anti-Whack-a-Mole Rule**: Never trade deleted
    parentheses `(aside)` into paired em-dashes (`paired-em-dash`) or semicolon
-   chains; rewrite mid-sentence examples or acronyms as a separate sentence or a
-   plain `such as ...` / `including ...` clause. Flatten `- **Label**:` bullet
-   walls into 2-to-4 sentence paragraphs, split or trim `8+` column tables, move
-   80-word owner/repo bullets into a table, flatten `<= 2x2` micro-tables, and
-   preserve Tier 2 comment anchors via per-paragraph edits.
+   chains, and never fix long sentences by chopping paragraphs into monotonous
+   short fact bricks stripped of causal transitions (`because`, `however`,
+   `so`). Rewrite mid-sentence examples or acronyms as a separate sentence or a
+   plain `such as ...` / `including ...` clause, consolidate repeated
+   per-section skip disclaimers into one upfront triage list, flatten
+   `- **Label**:` bullet walls into 2-to-4 sentence paragraphs, split or trim
+   `8+` column tables, move 80-word owner/repo bullets into a table, flatten
+   `<= 2x2` micro-tables, and preserve Tier 2 comment anchors via per-paragraph
+   edits.
 2. **Pass 2 (`prose-check` & Fact-Preservation Delta Pass)**: Re-run
    `kscripts prose-check --json --profile=<profile> --top=0 <path>`. Require
    **`0` newly introduced `high`-severity smells** (`paired-em-dash`,
    `nested-parens`, `2+` semicolon or `> 35w` `prose-semicolon-chain`,
-   `wide-table` `8+` cols) and fix **every** remaining non-dismissed `high`
-   smell (leaving only irreducible `[DISMISSED: REFERENCE_IDIOM]` CLI/code
-   spans), while confirming **zero lost facts, links, numbers, or modal
-   qualifiers** (`proposed` vs. `shipped`, `projected` vs. `committed`). Stop
-   after Pass 2.
+   `staccato-cadence`, `wide-table` `8+` cols) and fix **every** remaining
+   non-dismissed `high` smell (leaving only irreducible
+   `[DISMISSED: REFERENCE_IDIOM]` CLI/code spans), while confirming **zero lost
+   facts, links, numbers, or modal qualifiers** (`proposed` vs. `shipped`,
+   `projected` vs. `committed`). Stop after Pass 2.

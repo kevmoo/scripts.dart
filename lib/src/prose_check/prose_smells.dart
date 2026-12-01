@@ -112,6 +112,7 @@ double _pct(num part, int whole) => whole == 0 ? 0 : _r1(100.0 * part / whole);
   );
   final sorted = List.of(sentWords)..sort();
   final sc = sorted.length, totalW = sorted.fold<int>(0, (a, b) => a + b);
+  final mean = sc == 0 ? 0.0 : totalW / sc;
   final cells = [for (final t in doc.tables) ...t.$5];
   final maxCell = cells.fold<int>(0, (m, c) => math.max(m, c.$2));
   final maxCols = doc.tables.fold<int>(0, (m, t) => math.max(m, t.$2));
@@ -120,7 +121,7 @@ double _pct(num part, int whole) => whole == 0 ? 0 : _r1(100.0 * part / whole);
       totalW,
       _r1(totalW / 200.0),
       sc,
-      sc == 0 ? 0 : _r1(totalW / sc),
+      _r1(mean),
       sc == 0 ? 0 : sorted[((sc - 1) * 0.9).round()],
       sc == 0 ? 0 : sorted.last,
       _pct(sorted.where((w) => w > 30).length, sc),
@@ -133,9 +134,39 @@ double _pct(num part, int whole) => whole == 0 ? 0 : _r1(100.0 * part / whole);
       proseBlocks.length,
       maxCols,
       _pct(rawSyms, totalW),
+      _stdDev(sorted, mean),
     ),
     boldOff,
     sentSmells,
+  );
+}
+
+double _stdDev(List<int> xs, double mean) {
+  if (xs.length < 2) return 0;
+  var sumSq = 0.0;
+  for (final x in xs) {
+    final d = x - mean;
+    sumSq += d * d;
+  }
+  return _r1(math.sqrt(sumSq / xs.length));
+}
+
+ProseSmell? _staccatoRunSmell(_LineIndex idx, _ProseBlock b) {
+  if (b.sentences.length < 4) return null;
+  var run = 0, maxRun = 0, runOff = 0, maxOff = 0;
+  for (final s in b.sentences) {
+    if (s.$3 < 9) {
+      if (run++ == 0) runOff = s.$1;
+      if (run > maxRun) (maxRun, maxOff) = (run, runOff);
+    } else {
+      run = 0;
+    }
+  }
+  if (maxRun < 4) return null;
+  return idx.by(
+    maxOff,
+    maxRun >= 6,
+    'staccato-cadence: $maxRun consecutive short (<9w) sentences',
   );
 }
 
@@ -152,6 +183,10 @@ double _pct(num part, int whole) => whole == 0 ? 0 : _r1(100.0 * part / whole);
     final (mpw, mSm) = _multiSentParenSmells(doc.mask.lineIndex, blk);
     parenW += mpw;
     smells.addAll(mSm);
+    if (doc.profile != ProseProfile.readme) {
+      final stac = _staccatoRunSmell(doc.mask.lineIndex, blk);
+      if (stac != null) smells.add(stac);
+    }
     for (final s in blk.sentences) {
       words.add(s.$3);
       final (pw, rs, sm) = _analyzeSentence(doc, s);
@@ -795,6 +830,15 @@ List<ProseSmell> _checkWord300Smells(
         st.pillsPer100Words > c.pillsHigh,
         'doc-pill-density: ${st.pillsPer100Words}/100w',
         '${st.proseWords} prose words',
+      ),
+    if (prof != ProseProfile.readme &&
+        st.sentenceCount >= 15 &&
+        st.sentenceStdDevWords < 3.5)
+      idx.sm(
+        0,
+        'staccato-cadence: Low sentence-length variance '
+            '(sd ${st.sentenceStdDevWords}w)',
+        'mean ${st.sentenceMeanWords}w across ${st.sentenceCount} sentences',
       ),
     if (_isReaderProseProfile(prof) && st.rawSymbolsPer100Words > rawCap.$1)
       idx.by(
