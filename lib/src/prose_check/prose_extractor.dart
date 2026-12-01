@@ -368,6 +368,7 @@ final class _ExtractorState {
 bool _isFlushLine(String s, String rawT) =>
     (_isHrStart(s) && _hrLineRegex.hasMatch(s)) ||
     s == '[TOC]' ||
+    s.startsWith(':::') ||
     (s.startsWith('>') && _alertHeaderRegex.hasMatch(s)) ||
     rawT.startsWith('![') ||
     (rawT.startsWith('[![') && _countWords(s) <= 6);

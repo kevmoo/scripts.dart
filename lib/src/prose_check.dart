@@ -65,7 +65,7 @@ final class ProseStats {
   final int proseBlocks, maxTableCols;
   final double estimatedReadMinutes, sentenceMeanWords, pctOver30Words;
   final double pctWordsInParens, pillsPer100Words, boldLeadPct;
-  final double rawSymbolsPer100Words;
+  final double rawSymbolsPer100Words, sentenceStdDevWords;
 
   const new([
     this.proseWords = 0,
@@ -84,6 +84,7 @@ final class ProseStats {
     this.proseBlocks = 0,
     this.maxTableCols = 0,
     this.rawSymbolsPer100Words = 0,
+    this.sentenceStdDevWords = 0,
   ]);
 
   Map<String, Object?> toJson() => {
@@ -92,6 +93,7 @@ final class ProseStats {
     'estimatedReadMinutes': estimatedReadMinutes,
     'sentenceCount': sentenceCount,
     'sentenceMeanWords': sentenceMeanWords,
+    'sentenceStdDevWords': sentenceStdDevWords,
     'sentenceP90Words': sentenceP90Words,
     'sentenceMaxWords': sentenceMaxWords,
     'pctOver30Words': pctOver30Words,
@@ -221,7 +223,8 @@ final class ProseCheckReport {
       )
       ..writeln(
         'Words: ${s.proseWords} (~${s.estimatedReadMinutes}m) | Sents: '
-        '${s.sentenceCount} (mean ${s.sentenceMeanWords}w, p90 '
+        '${s.sentenceCount} (mean ${s.sentenceMeanWords}w, sd '
+        '${s.sentenceStdDevWords}w, p90 '
         '${s.sentenceP90Words}w, max ${s.sentenceMaxWords}w, >30w: '
         '${s.pctOver30Words}%)',
       )
