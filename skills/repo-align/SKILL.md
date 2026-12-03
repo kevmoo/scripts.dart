@@ -125,6 +125,8 @@ and remote GitHub settings:
 - **GitHub Remote Settings (`--github`)**:
   - `allow_auto_merge` enabled on the repository.
   - Presence of the `autosubmit` repository label.
+  - Active GitHub Actions event policy allowing `pull_request_target` for
+    `.github/workflows/autosubmit.yml` on public repositories.
   - Branch protection rulesets and required status checks matching the workflow
     matrix jobs (detects critical ungated auto-merge configurations).
   - `markdown.yml` and `examples.yml`, when present, are required checks

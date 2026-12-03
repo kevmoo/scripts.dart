@@ -55,6 +55,7 @@ class RepoAlignmentStatus {
   final bool hasLowerBound;
   final bool hasCogComp;
   final bool hasAutosubmit;
+  final String? autosubmitPullRequestTargetPath;
   final bool hasDependabot;
   final bool hasCanonicalDependabot;
   final bool hasDeprecatedAnalyticaRef;
@@ -80,6 +81,7 @@ class RepoAlignmentStatus {
   // GitHub Remote Configuration
   final bool autoMergeAllowed;
   final bool hasAutosubmitLabel;
+  final bool hasAutosubmitActionsPolicy;
   final bool hasRulesetOrProtection;
 
   /// Every required context, unioned across all rulesets.
@@ -119,6 +121,7 @@ class RepoAlignmentStatus {
     required this.hasLowerBound,
     required this.hasCogComp,
     required this.hasAutosubmit,
+    this.autosubmitPullRequestTargetPath,
     required this.hasDependabot,
     this.hasCanonicalDependabot = true,
     this.hasDeprecatedAnalyticaRef = false,
@@ -136,6 +139,7 @@ class RepoAlignmentStatus {
     this.hasCanonicalExamplesWorkflow = true,
     required this.autoMergeAllowed,
     this.hasAutosubmitLabel = true,
+    this.hasAutosubmitActionsPolicy = true,
     required this.hasRulesetOrProtection,
     required this.requiredChecks,
     this.defaultBranchRulesetId,
@@ -303,6 +307,14 @@ class RepoAlignmentStatus {
     }
   }
 
+  /// Whether this public repository runs its autosubmit workflow on
+  /// `pull_request_target` without an active GitHub Actions event policy
+  /// permitting it.
+  bool get missingAutosubmitActionsPolicy =>
+      !isPrivate &&
+      autosubmitPullRequestTargetPath != null &&
+      !hasAutosubmitActionsPolicy;
+
   void _checkGitHubIssues(List<String> result) {
     if (!autoMergeAllowed) {
       result.add('Auto-merge not enabled (allow_auto_merge = false)');
@@ -310,6 +322,13 @@ class RepoAlignmentStatus {
 
     if ((hasAutosubmit || hasDependabot) && !hasAutosubmitLabel) {
       result.add('Missing "autosubmit" label on GitHub repository');
+    }
+
+    if (missingAutosubmitActionsPolicy) {
+      result.add(
+        'Missing GitHub Actions policy allowing pull_request_target for '
+        '$autosubmitPullRequestTargetPath',
+      );
     }
 
     if (kind == RepoKind.agentSkills) return;
@@ -394,6 +413,7 @@ class RepoAlignmentStatus {
     'hasExamplesWorkflow': hasExamplesWorkflow,
     'hasCanonicalExamplesWorkflow': hasCanonicalExamplesWorkflow,
     'autoMergeAllowed': autoMergeAllowed,
+    'hasAutosubmitActionsPolicy': hasAutosubmitActionsPolicy,
     'hasRulesetOrProtection': hasRulesetOrProtection,
     'requiredChecks': requiredChecks,
     'defaultBranchRulesetId': defaultBranchRulesetId,

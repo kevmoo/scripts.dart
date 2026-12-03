@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 
 import '../shared/spot_sync.dart';
+import 'actions_policies.dart';
 import 'canonical_templates.dart';
 import 'models.dart';
 import 'repo_align_scanner.dart';
@@ -71,7 +72,7 @@ class RepoAlignRunner {
       final apiIcon = _apiTxtIcon(r);
       final lbIcon = _lowerBoundIcon(r);
       final ccIcon = _complexityIcon(r);
-      final asIcon = r.hasAutosubmit ? '✅' : '❌';
+      final asIcon = _autosubmitIcon(r);
       final dbIcon = r.hasDependabot ? '✅' : '❌';
       final amIcon = r.autoMergeAllowed ? '✅' : '❌';
       final status = r.isAligned
@@ -109,6 +110,12 @@ class RepoAlignRunner {
     if (r.hasCogComp) return '✅';
     if (r.requiresStandardCiWorkflows) return '❌';
     return '-';
+  }
+
+  String _autosubmitIcon(RepoAlignmentStatus r) {
+    if (!r.hasAutosubmit) return '❌';
+    if (!r.hasAutosubmitLabel || r.missingAutosubmitActionsPolicy) return '⚠️';
+    return '✅';
   }
 
   void _printIssues(List<RepoAlignmentStatus> activeResults) {
@@ -534,11 +541,13 @@ class RepoAlignRunner {
   }
 
   void _fixGitHubSettings(RepoAlignmentStatus r, {required bool dryRun}) {
-    // Markdown/examples gating, auto-merge, and the autosubmit label run for
-    // every active repo kind (including agentSkills).
+    // Markdown/examples gating, auto-merge, the autosubmit label, and the
+    // pull_request_target Actions policy run for every active repo kind
+    // (including agentSkills).
     _fixRequiredChecks(r, dryRun: dryRun);
     _fixAutoMerge(r, dryRun: dryRun);
     _fixAutosubmitLabel(r, dryRun: dryRun);
+    _fixAutosubmitPolicy(r, dryRun: dryRun);
   }
 
   void _fixAutoMerge(RepoAlignmentStatus r, {required bool dryRun}) {
@@ -576,6 +585,42 @@ class RepoAlignRunner {
         'Automatically merge PR when CI passes',
         '--force',
       ]);
+    }
+  }
+
+  void _fixAutosubmitPolicy(RepoAlignmentStatus r, {required bool dryRun}) {
+    if (!r.missingAutosubmitActionsPolicy) return;
+    final workflowPath = r.autosubmitPullRequestTargetPath!;
+    print(
+      '  🛡️  ${dryRun ? 'Would create' : 'Creating'} Actions event policy '
+      'allowing pull_request_target for $workflowPath '
+      '(${scanner.owner}/${r.name})',
+    );
+    if (dryRun) return;
+
+    final payload = autosubmitActionsPolicyPayload(workflowPath);
+    final tmpDir = Directory.systemTemp.createTempSync('repo_align_');
+    try {
+      final tmp = File(p.join(tmpDir.path, 'actions_policy.json'))
+        ..writeAsStringSync(jsonEncode(payload));
+      final create = scanner.processRunner('gh', [
+        'api',
+        '--method',
+        'POST',
+        'repos/${scanner.owner}/${r.name}/actions/policies',
+        '--input',
+        tmp.path,
+      ]);
+      if (create.exitCode != 0) {
+        print(
+          '  ${red.wrap('⚠️  Failed to create Actions policy: '
+          '${create.stderr}')}',
+        );
+        return;
+      }
+      print('  ✓ Created Actions event policy for $workflowPath');
+    } finally {
+      tmpDir.deleteSync(recursive: true);
     }
   }
 
