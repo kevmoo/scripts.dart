@@ -14,6 +14,7 @@ typedef WorkflowsScanInfo = ({
   bool hasLowerBound,
   bool hasCogComp,
   bool hasAutosubmit,
+  String? autosubmitPullRequestTargetPath,
   bool hasPublish,
   bool hasHealth,
   bool hasPostSummaries,
@@ -28,6 +29,7 @@ const emptyWorkflowsScanInfo = (
   hasLowerBound: false,
   hasCogComp: false,
   hasAutosubmit: false,
+  autosubmitPullRequestTargetPath: null,
   hasPublish: false,
   hasHealth: false,
   hasPostSummaries: false,
@@ -54,6 +56,10 @@ WorkflowsScanInfo inspectWorkflowContents(Map<String, String> workflowFiles) {
     hasLowerBound: inspected.any((w) => w.hasLowerBound),
     hasCogComp: inspected.any((w) => w.hasCogComp),
     hasAutosubmit: inspected.any((w) => w.hasAutosubmit),
+    autosubmitPullRequestTargetPath: inspected
+        .map((w) => w.autosubmitPullRequestTargetPath)
+        .nonNulls
+        .firstOrNull,
     hasPublish: inspected.any((w) => w.hasPublish),
     hasHealth: inspected.any((w) => w.hasHealth),
     hasPostSummaries: inspected.any((w) => w.hasPostSummaries),
@@ -72,12 +78,20 @@ WorkflowsScanInfo inspectWorkflowContents(Map<String, String> workflowFiles) {
 bool _isYamlWorkflowFilename(String name) =>
     name.endsWith('.yml') || name.endsWith('.yaml');
 
+const _docWorkflowNames = {
+  'markdown.yml',
+  'markdown.yaml',
+  'examples.yml',
+  'examples.yaml',
+};
+
 ({
   String name,
   bool hasCi,
   bool hasLowerBound,
   bool hasCogComp,
   bool hasAutosubmit,
+  String? autosubmitPullRequestTargetPath,
   bool hasPublish,
   bool hasHealth,
   bool hasPostSummaries,
@@ -86,8 +100,6 @@ bool _isYamlWorkflowFilename(String name) =>
   List<String> expectedCiCheckPrefixes,
 })
 _inspectSingleWorkflow(String name, String content) {
-  final isMarkdown = name == 'markdown.yml' || name == 'markdown.yaml';
-  final isExamples = name == 'examples.yml' || name == 'examples.yaml';
   final hasLowerBound =
       content.contains('lower_bound') || content.contains('lower-bound');
   final hasCogComp =
@@ -96,6 +108,10 @@ _inspectSingleWorkflow(String name, String content) {
       name.contains('complexity');
   final hasAutosubmit =
       content.contains('autosubmit') || name.contains('autosubmit');
+  final autosubmitPullRequestTargetPath =
+      hasAutosubmit && _usesPullRequestTarget(content)
+      ? '.github/workflows/$name'
+      : null;
   final hasPublish =
       name.contains('publish') ||
       content.contains('dart-lang/setup-dart/.github/workflows/publish.yml') ||
@@ -110,8 +126,7 @@ _inspectSingleWorkflow(String name, String content) {
         'dart-lang/ecosystem/.github/workflows/post_summaries.yaml',
       );
   final isAuxiliary =
-      isMarkdown ||
-      isExamples ||
+      _docWorkflowNames.contains(name) ||
       hasLowerBound ||
       (hasCogComp && !content.contains('dart test')) ||
       hasAutosubmit ||
@@ -126,6 +141,7 @@ _inspectSingleWorkflow(String name, String content) {
     hasLowerBound: hasLowerBound,
     hasCogComp: hasCogComp,
     hasAutosubmit: hasAutosubmit,
+    autosubmitPullRequestTargetPath: autosubmitPullRequestTargetPath,
     hasPublish: hasPublish,
     hasHealth: hasHealth,
     hasPostSummaries: hasPostSummaries,
@@ -138,6 +154,28 @@ _inspectSingleWorkflow(String name, String content) {
         ? extractWorkflowJobCheckNames(content)
         : const [],
   );
+}
+
+bool _usesPullRequestTarget(String content) {
+  try {
+    final doc = loadYaml(content);
+    if (doc is YamlMap) {
+      final onSection = doc['on'];
+      if (onSection is String) return onSection == 'pull_request_target';
+      if (onSection is YamlList) {
+        return onSection.contains('pull_request_target');
+      }
+      if (onSection is YamlMap) {
+        return onSection.containsKey('pull_request_target');
+      }
+    }
+    return false;
+  } catch (_) {
+    return RegExp(
+      r'^\s*pull_request_target\b',
+      multiLine: true,
+    ).hasMatch(content);
+  }
 }
 
 bool _looksLikePrimaryCiWorkflow(String name, String content) =>

@@ -1,11 +1,15 @@
 import 'dart:convert';
 
+import 'package:pool/pool.dart';
 import 'package:yaml/yaml.dart';
 
 import '../process_utils.dart';
 import '../shared/graphql_utils.dart';
+import 'actions_policies.dart';
+import 'workflow_matrix.dart';
 
 const _repoBatchSize = 10;
+const _actionsPolicyConcurrency = 8;
 
 /// Snapshot of remote GitHub settings and `HEAD` files for a single repository.
 final class RemoteRepoSnapshot {
@@ -16,6 +20,7 @@ final class RemoteRepoSnapshot {
   final String defaultBranch;
   final bool autoMergeAllowed;
   final bool hasAutosubmitLabel;
+  final bool hasAutosubmitActionsPolicy;
   final bool hasRulesetOrProtection;
   final List<String> requiredChecks;
   final String? defaultBranchRulesetId;
@@ -47,6 +52,7 @@ final class RemoteRepoSnapshot {
     required this.defaultBranch,
     required this.autoMergeAllowed,
     required this.hasAutosubmitLabel,
+    this.hasAutosubmitActionsPolicy = true,
     required this.hasRulesetOrProtection,
     required this.requiredChecks,
     required this.defaultBranchRulesetId,
@@ -68,7 +74,15 @@ final class RemoteRepoSnapshot {
 
   RemoteRepoSnapshot withSubPackages(
     Map<String, RemotePackageBlobInfo> merged,
-  ) => RemoteRepoSnapshot(
+  ) => _copyWith(subPackages: merged);
+
+  RemoteRepoSnapshot withAutosubmitActionsPolicy(bool value) =>
+      _copyWith(hasAutosubmitActionsPolicy: value);
+
+  RemoteRepoSnapshot _copyWith({
+    Map<String, RemotePackageBlobInfo>? subPackages,
+    bool? hasAutosubmitActionsPolicy,
+  }) => RemoteRepoSnapshot(
     name: name,
     isArchived: isArchived,
     isFork: isFork,
@@ -76,6 +90,8 @@ final class RemoteRepoSnapshot {
     defaultBranch: defaultBranch,
     autoMergeAllowed: autoMergeAllowed,
     hasAutosubmitLabel: hasAutosubmitLabel,
+    hasAutosubmitActionsPolicy:
+        hasAutosubmitActionsPolicy ?? this.hasAutosubmitActionsPolicy,
     hasRulesetOrProtection: hasRulesetOrProtection,
     requiredChecks: requiredChecks,
     defaultBranchRulesetId: defaultBranchRulesetId,
@@ -92,7 +108,7 @@ final class RemoteRepoSnapshot {
     rootReadmeText: rootReadmeText,
     workflowFiles: workflowFiles,
     packageSubdirNames: packageSubdirNames,
-    subPackages: merged,
+    subPackages: subPackages ?? this.subPackages,
   );
 }
 
@@ -221,8 +237,82 @@ Future<Map<String, RemoteRepoSnapshot>> fetchRemoteRepoSnapshotsAsync(
     }
   }
 
-  await _populateWorkspaceMembersAsync(owner, snapshots, runner: runner);
+  await Future.wait([
+    _populateWorkspaceMembersAsync(owner, snapshots, runner: runner),
+    _populateAutosubmitActionsPoliciesAsync(owner, snapshots, runner: runner),
+  ]);
   return snapshots;
+}
+
+List<({String repo, String workflowPath})> _collectAutosubmitPolicyCandidates(
+  Map<String, RemoteRepoSnapshot> snapshots,
+) {
+  final candidates = <({String repo, String workflowPath})>[];
+  for (final snap in snapshots.values) {
+    if (snap.isPrivate || snap.isArchived) continue;
+    final path = inspectWorkflowContents(snap.workflowFiles)
+        .autosubmitPullRequestTargetPath;
+    if (path != null) {
+      candidates.add((repo: snap.name, workflowPath: path));
+    }
+  }
+  return candidates;
+}
+
+Future<void> _populateAutosubmitActionsPoliciesAsync(
+  String owner,
+  Map<String, RemoteRepoSnapshot> snapshots, {
+  required ProcessRunner runner,
+}) async {
+  final candidates = _collectAutosubmitPolicyCandidates(snapshots);
+  if (candidates.isEmpty) return;
+
+  final pool = Pool(_actionsPolicyConcurrency);
+  try {
+    final results = await Future.wait(
+      candidates.map(
+        (c) => pool.withResource(
+          () => checkAutosubmitActionsPolicyAsync(
+            owner,
+            c.repo,
+            c.workflowPath,
+            runner: runner,
+          ),
+        ),
+      ),
+    );
+    for (var i = 0; i < candidates.length; i++) {
+      final allowed = results[i];
+      if (allowed == null) continue;
+      final repoName = candidates[i].repo;
+      final existing = snapshots[repoName];
+      if (existing != null) {
+        snapshots[repoName] = existing.withAutosubmitActionsPolicy(allowed);
+      }
+    }
+  } finally {
+    await pool.close();
+  }
+}
+
+void _populateAutosubmitActionsPolicies(
+  String owner,
+  Map<String, RemoteRepoSnapshot> snapshots, {
+  required SyncProcessRunner runner,
+}) {
+  for (final c in _collectAutosubmitPolicyCandidates(snapshots)) {
+    final allowed = checkAutosubmitActionsPolicy(
+      owner,
+      c.repo,
+      c.workflowPath,
+      runner: runner,
+    );
+    if (allowed == null) continue;
+    final existing = snapshots[c.repo];
+    if (existing != null) {
+      snapshots[c.repo] = existing.withAutosubmitActionsPolicy(allowed);
+    }
+  }
 }
 
 Future<void> _populateWorkspaceMembersAsync(
@@ -335,6 +425,7 @@ Map<String, RemoteRepoSnapshot> fetchRemoteRepoSnapshots(
   }
 
   _populateWorkspaceMembers(owner, snapshots, runner: runner);
+  _populateAutosubmitActionsPolicies(owner, snapshots, runner: runner);
   return snapshots;
 }
 

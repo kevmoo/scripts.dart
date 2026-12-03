@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:checks/checks.dart';
+import 'package:kevmoo_scripts/src/repo_align/actions_policies.dart';
 import 'package:kevmoo_scripts/src/repo_align/canonical_templates.dart';
 import 'package:kevmoo_scripts/src/repo_align/example_fences.dart';
 import 'package:kevmoo_scripts/src/repo_align/models.dart';
@@ -729,6 +730,9 @@ environment:
         String? workingDirectory,
         Map<String, String>? environment,
       }) {
+        if (_unclonedPkgActionsPolicyResponse(args) case final result?) {
+          return result;
+        }
         final queryArg = args.firstWhere((a) => a.startsWith('query='));
         if (queryArg.contains('repositoryOwner')) {
           return ProcessResult(
@@ -1358,6 +1362,36 @@ jobs:
       },
     );
   });
+}
+
+ProcessResult? _unclonedPkgActionsPolicyResponse(List<String> args) {
+  if (args.contains(
+    'repos/sample-user/uncloned_pkg/actions/policies?per_page=100',
+  )) {
+    return ProcessResult(
+      0,
+      0,
+      jsonEncode({
+        'total_count': 1,
+        'policies': [
+          {'id': 21617, 'enforcement': 'active'},
+        ],
+      }),
+      '',
+    );
+  }
+  if (args.contains('repos/sample-user/uncloned_pkg/actions/policies/21617')) {
+    return ProcessResult(
+      0,
+      0,
+      jsonEncode({
+        'id': 21617,
+        ...autosubmitActionsPolicyPayload('.github/workflows/autosubmit.yml'),
+      }),
+      '',
+    );
+  }
+  return null;
 }
 
 /// A minimally-aligned repo, so that any reported issue is attributable to the
