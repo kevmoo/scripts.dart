@@ -33,10 +33,20 @@ Map<String, dynamic> autosubmitActionsPolicyPayload(String workflowPath) => {
 bool policyAllowsPullRequestTarget(
   Map<String, dynamic> policy,
   String workflowPath,
-) =>
-    _isActivePolicy(policy) &&
-    _workflowPathMatchesConditions(policy['conditions'], workflowPath) &&
-    _rulesAllowPullRequestTarget(policy['rules']);
+) => _evaluatePolicy(policy, workflowPath) == true;
+
+/// Evaluates how [policy] affects `pull_request_target` for [workflowPath]:
+/// - `true`: active, targets [workflowPath], and allows `pull_request_target`.
+/// - `false`: active, targets [workflowPath], and restricts events without
+///   allowing `pull_request_target`.
+/// - `null`: inactive, targets other workflows, or declares no event rules.
+bool? _evaluatePolicy(Map<String, dynamic> policy, String workflowPath) {
+  if (!_isActivePolicy(policy) ||
+      !_workflowPathMatchesConditions(policy['conditions'], workflowPath)) {
+    return null;
+  }
+  return _evaluateEventRules(policy['rules']);
+}
 
 bool _isActivePolicy(Map<String, dynamic> policy) =>
     policy['enforcement']?.toString().toLowerCase() == 'active';
@@ -65,8 +75,9 @@ bool _matchesWorkflowPattern(String workflowPath, String pattern) {
   return RegExp('^$escaped\$').hasMatch(workflowPath);
 }
 
-bool _rulesAllowPullRequestTarget(Object? rules) {
-  if (rules is! List<dynamic>) return false;
+bool? _evaluateEventRules(Object? rules) {
+  if (rules is! List<dynamic>) return null;
+  var sawEventRule = false;
   for (final rule in rules.whereType<Map<String, dynamic>>()) {
     if (rule['type']?.toString().toLowerCase() != 'restrict_action_events') {
       continue;
@@ -74,15 +85,16 @@ bool _rulesAllowPullRequestTarget(Object? rules) {
     final params = rule['parameters'];
     if (params is! Map<String, dynamic>) continue;
     final allowed = params['allowed_events'];
-    if (allowed is List && allowed.contains('pull_request_target')) {
-      return true;
-    }
+    if (allowed is! List) continue;
+    sawEventRule = true;
+    if (!allowed.contains('pull_request_target')) return false;
   }
-  return false;
+  return sawEventRule ? true : null;
 }
 
 /// Checks whether [owner]/[repo] has an active GitHub Actions event policy
-/// allowing `pull_request_target` for [workflowPath].
+/// allowing `pull_request_target` for [workflowPath] without a conflicting
+/// active event policy blocking it.
 ///
 /// Returns `null` when the GitHub API query fails so callers avoid reporting
 /// false drift on transient errors.
@@ -100,6 +112,7 @@ Future<bool?> checkAutosubmitActionsPolicyAsync(
   if (activeSummaries == null) return null;
 
   var hadDetailError = false;
+  var allowed = false;
   for (final summary in activeSummaries) {
     final detail = summary.containsKey('rules')
         ? summary
@@ -108,9 +121,11 @@ Future<bool?> checkAutosubmitActionsPolicyAsync(
       hadDetailError = true;
       continue;
     }
-    if (policyAllowsPullRequestTarget(detail, workflowPath)) return true;
+    final verdict = _evaluatePolicy(detail, workflowPath);
+    if (verdict == false) return false;
+    if (verdict == true) allowed = true;
   }
-  return hadDetailError ? null : false;
+  return hadDetailError ? null : allowed;
 }
 
 /// Synchronous counterpart to [checkAutosubmitActionsPolicyAsync].
@@ -128,6 +143,7 @@ bool? checkAutosubmitActionsPolicy(
   if (activeSummaries == null) return null;
 
   var hadDetailError = false;
+  var allowed = false;
   for (final summary in activeSummaries) {
     final detail = summary.containsKey('rules')
         ? summary
@@ -136,9 +152,11 @@ bool? checkAutosubmitActionsPolicy(
       hadDetailError = true;
       continue;
     }
-    if (policyAllowsPullRequestTarget(detail, workflowPath)) return true;
+    final verdict = _evaluatePolicy(detail, workflowPath);
+    if (verdict == false) return false;
+    if (verdict == true) allowed = true;
   }
-  return hadDetailError ? null : false;
+  return hadDetailError ? null : allowed;
 }
 
 List<Map<String, dynamic>>? _parseActivePolicySummaries(ProcessResult res) {

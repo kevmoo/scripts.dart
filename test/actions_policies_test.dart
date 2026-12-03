@@ -151,8 +151,70 @@ void main() {
         runner: _activeDetailRunner,
       );
       check(allowed).equals(true);
+
+      final blockedBySecondPolicy = await checkAutosubmitActionsPolicyAsync(
+        'owner',
+        'repo',
+        _workflowPath,
+        runner: (_, _, {workingDirectory}) async => ProcessResult(
+          0,
+          0,
+          jsonEncode({
+            'policies': [
+              autosubmitActionsPolicyPayload(_workflowPath),
+              {
+                'enforcement': 'active',
+                'conditions': {
+                  'workflow_path': {
+                    'include': ['~ALL'],
+                    'exclude': const <String>[],
+                  },
+                },
+                'rules': [
+                  {
+                    'type': 'restrict_action_events',
+                    'parameters': {
+                      'allowed_events': ['push', 'pull_request'],
+                    },
+                  },
+                ],
+              },
+            ],
+          }),
+          '',
+        ),
+      );
+      check(blockedBySecondPolicy).equals(false);
     },
   );
+
+  test('scanPortfolioAsync populates policy state and skips private/archived repos', () async {
+    final tempDir = Directory.systemTemp.createTempSync('repo_align_async_');
+    addTearDown(() => tempDir.deleteSync(recursive: true));
+
+    final queriedPolicyRepos = <String>[];
+    final scanner = RepoAlignScanner(
+      portfolioConfig: RepoAlignConfig(
+        owner: 'sample-user',
+        baseDir: tempDir.path,
+        active: const ['pub_missing', 'pub_ok', 'priv_repo', 'arch_repo'],
+        ignore: const [],
+      ),
+      asyncProcessRunner: (_, args, {workingDirectory}) async =>
+          _asyncPortfolioRunner(args, queriedPolicyRepos),
+    );
+
+    final report = await scanner.scanPortfolioAsync();
+    final byName = {for (final r in report.repos) r.name: r};
+
+    check(queriedPolicyRepos).unorderedEquals(const ['pub_missing', 'pub_ok']);
+    check(byName['pub_missing']!.hasAutosubmitActionsPolicy).isFalse;
+    check(byName['pub_missing']!.toJson()['hasAutosubmitActionsPolicy'])
+        .equals(false);
+    check(byName['pub_ok']!.hasAutosubmitActionsPolicy).isTrue;
+    check(byName['priv_repo']!.hasAutosubmitActionsPolicy).isTrue;
+    check(byName['arch_repo']!.hasAutosubmitActionsPolicy).isTrue;
+  });
 
   test('flags missing policy on public repos including agentSkills '
       'and skips private', () {
@@ -182,7 +244,7 @@ void main() {
       final tempDir = Directory.systemTemp.createTempSync('repo_align_pol_');
       addTearDown(() => tempDir.deleteSync(recursive: true));
 
-      final postedPayloads = <Map<String, dynamic>>[];
+      final postedRequests = <({String path, Map<String, dynamic> payload})>[];
       final runner = RepoAlignRunner(
         scanner: RepoAlignScanner(
           portfolioConfig: RepoAlignConfig(
@@ -192,7 +254,7 @@ void main() {
             ignore: const [],
           ),
           processRunner: (executable, args, {workingDirectory}) =>
-              _fixPolicyRunner(args, postedPayloads),
+              _fixPolicyRunner(args, postedRequests),
         ),
       );
 
@@ -204,7 +266,7 @@ void main() {
         ),
       );
       check(dryOut).any(.it()..contains('Would create Actions event policy'));
-      check(postedPayloads).isEmpty;
+      check(postedRequests).isEmpty;
 
       final liveOut = await capturePrints(
         () => runner.runFix(targetRepo: 'demo_app', fixGitHub: true),
@@ -212,8 +274,10 @@ void main() {
       check(
         liveOut,
       ).any(.it()..contains('Created Actions event policy for $_workflowPath'));
-      check(postedPayloads).length.equals(1);
-      check(postedPayloads.single)
+      check(postedRequests).length.equals(1);
+      check(postedRequests.single.path)
+          .equals('repos/sample-user/demo_app/actions/policies');
+      check(postedRequests.single.payload)
           .deepEquals(autosubmitActionsPolicyPayload(_workflowPath));
     },
   );
@@ -266,14 +330,142 @@ Future<ProcessResult> _activeDetailRunner(
   );
 }
 
+ProcessResult _asyncPortfolioRunner(
+  List<String> args,
+  List<String> queriedPolicyRepos,
+) {
+  final endpoint = args.firstWhere(
+    (a) => a.startsWith('repos/sample-user/'),
+    orElse: () => '',
+  );
+  if (endpoint.contains('/actions/policies?per_page=100')) {
+    final repoName = endpoint.split('/')[2];
+    queriedPolicyRepos.add(repoName);
+    final policies = repoName == 'pub_ok'
+        ? [autosubmitActionsPolicyPayload(_workflowPath)]
+        : const <Object>[];
+    return ProcessResult(
+      0,
+      0,
+      jsonEncode({'total_count': policies.length, 'policies': policies}),
+      '',
+    );
+  }
+  final query = args.firstWhere(
+    (a) => a.startsWith('query='),
+    orElse: () => '',
+  );
+  if (query.contains('repositoryOwner')) {
+    return ProcessResult(
+      0,
+      0,
+      jsonEncode({
+        'data': {
+          'repositoryOwner': {
+            'repositories': {
+              'pageInfo': {'hasNextPage': false, 'endCursor': null},
+              'nodes': const <Object>[],
+            },
+          },
+        },
+      }),
+      '',
+    );
+  }
+  return ProcessResult(
+    0,
+    0,
+    jsonEncode({
+      'data': {
+        'r0': _repoGraphQLNode('pub_missing'),
+        'r1': _repoGraphQLNode('pub_ok'),
+        'r2': _repoGraphQLNode('priv_repo', isPrivate: true),
+        'r3': _repoGraphQLNode('arch_repo', isArchived: true),
+      },
+    }),
+    '',
+  );
+}
+
+Map<String, dynamic> _repoGraphQLNode(
+  String name, {
+  bool isPrivate = false,
+  bool isArchived = false,
+}) => {
+  'name': name,
+  'isArchived': isArchived,
+  'isFork': false,
+  'isPrivate': isPrivate,
+  'autoMergeAllowed': true,
+  'defaultBranchRef': {'name': 'main'},
+  'autosubmitLabel': {'name': 'autosubmit'},
+  'rulesets': {
+    'nodes': [
+      {
+        'databaseId': 10,
+        'name': 'default',
+        'target': 'BRANCH',
+        'enforcement': 'ACTIVE',
+        'conditions': {
+          'refName': {
+            'include': ['~DEFAULT_BRANCH'],
+            'exclude': const <String>[],
+          },
+        },
+        'rules': {
+          'nodes': [
+            {
+              'type': 'REQUIRED_STATUS_CHECKS',
+              'parameters': {
+                'requiredStatusChecks': [
+                  {'context': 'markdown'},
+                ],
+              },
+            },
+          ],
+        },
+      },
+    ],
+  },
+  'branchProtectionRules': {'nodes': const <Object>[]},
+  'pubspec': {'text': 'name: $name\npublish_to: none\n'},
+  'analysisOptions': {'text': canonicalAnalysisOptions},
+  'prettierRc': {'__typename': 'Blob'},
+  'prettierIgnore': null,
+  'dependabotYml': {'text': canonicalDependabotConfig},
+  'dependabotYaml': null,
+  'apiTxt': null,
+  'apiTest': null,
+  'libDir': {'__typename': 'Tree'},
+  'binDir': null,
+  'workflows': {
+    'entries': [
+      {
+        'name': 'autosubmit.yml',
+        'object': {'text': canonicalAutosubmitWorkflow},
+      },
+      {
+        'name': 'markdown.yml',
+        'object': {'text': canonicalMarkdownWorkflow},
+      },
+    ],
+  },
+  'skills': null,
+  'packages': null,
+};
+
 ProcessResult _fixPolicyRunner(
   List<String> args,
-  List<Map<String, dynamic>> postedPayloads,
+  List<({String path, Map<String, dynamic> payload})> postedRequests,
 ) {
   if (args.contains('POST')) {
     final inputIdx = args.indexOf('--input');
     final body = File(args[inputIdx + 1]).readAsStringSync();
-    postedPayloads.add(jsonDecode(body) as Map<String, dynamic>);
+    final endpoint = args.firstWhere((a) => a.startsWith('repos/'));
+    postedRequests.add((
+      path: endpoint,
+      payload: jsonDecode(body) as Map<String, dynamic>,
+    ));
     return ProcessResult(0, 0, jsonEncode({'id': 999}), '');
   }
   if (args.any((a) => a.contains('/actions/policies'))) {
@@ -288,70 +480,7 @@ ProcessResult _fixPolicyRunner(
     0,
     0,
     jsonEncode({
-      'data': {
-        'r0': {
-          'name': 'demo_app',
-          'isArchived': false,
-          'isFork': false,
-          'isPrivate': false,
-          'autoMergeAllowed': true,
-          'defaultBranchRef': {'name': 'main'},
-          'autosubmitLabel': {'name': 'autosubmit'},
-          'rulesets': {
-            'nodes': [
-              {
-                'databaseId': 10,
-                'name': 'default',
-                'target': 'BRANCH',
-                'enforcement': 'ACTIVE',
-                'conditions': {
-                  'refName': {
-                    'include': ['~DEFAULT_BRANCH'],
-                    'exclude': const <String>[],
-                  },
-                },
-                'rules': {
-                  'nodes': [
-                    {
-                      'type': 'REQUIRED_STATUS_CHECKS',
-                      'parameters': {
-                        'requiredStatusChecks': [
-                          {'context': 'markdown'},
-                        ],
-                      },
-                    },
-                  ],
-                },
-              },
-            ],
-          },
-          'branchProtectionRules': {'nodes': const <Object>[]},
-          'pubspec': {'text': 'name: demo_app\npublish_to: none\n'},
-          'analysisOptions': {'text': canonicalAnalysisOptions},
-          'prettierRc': {'__typename': 'Blob'},
-          'prettierIgnore': null,
-          'dependabotYml': {'text': canonicalDependabotConfig},
-          'dependabotYaml': null,
-          'apiTxt': null,
-          'apiTest': null,
-          'libDir': {'__typename': 'Tree'},
-          'binDir': null,
-          'workflows': {
-            'entries': [
-              {
-                'name': 'autosubmit.yml',
-                'object': {'text': canonicalAutosubmitWorkflow},
-              },
-              {
-                'name': 'markdown.yml',
-                'object': {'text': canonicalMarkdownWorkflow},
-              },
-            ],
-          },
-          'skills': null,
-          'packages': null,
-        },
-      },
+      'data': {'r0': _repoGraphQLNode('demo_app')},
     }),
     '',
   );

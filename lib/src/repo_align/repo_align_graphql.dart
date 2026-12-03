@@ -249,7 +249,7 @@ List<({String repo, String workflowPath})> _collectAutosubmitPolicyCandidates(
 ) {
   final candidates = <({String repo, String workflowPath})>[];
   for (final snap in snapshots.values) {
-    if (snap.isPrivate) continue;
+    if (snap.isPrivate || snap.isArchived) continue;
     final path = inspectWorkflowContents(snap.workflowFiles)
         .autosubmitPullRequestTargetPath;
     if (path != null) {
