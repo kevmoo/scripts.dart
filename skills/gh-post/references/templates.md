@@ -18,7 +18,8 @@ Reference templates, title examples, and GitHub YAML Issue Form mappings for
 Always place `# <Proposed Title>` on Line 1 of the draft artifact (stripped via
 `tail -n +3` when passing `--body-file -` to `gh issue create`), and open Line 1
 of the body directly with the exact problem statement (unlabelled BLUF; no
-`### Summary` or historical preamble):
+`### Summary` or historical preamble). Disclose AI assistance in one closing
+line; never label verbatim tool output as AI-assisted:
 
 ````markdown
 # [subsystem] Imperative or descriptive defect title
@@ -34,7 +35,7 @@ of the body directly with the exact problem statement (unlabelled BLUF; no
 - <Concrete, completable change 2>
 
 <details>
-<summary><b>Detailed reproduction & compiler/CLI output (AI-assisted)</b></summary>
+<summary><b>Detailed reproduction & compiler/CLI output</b></summary>
 
 1. Execute `tool_name --flag value` on `<commit_hash>`:
 
@@ -43,6 +44,8 @@ of the body directly with the exact problem statement (unlabelled BLUF; no
 ```
 
 </details>
+
+_Root cause and proposed fix drafted with AI assistance._
 ````
 
 ### 1B. Performance / Multi-Cause Bug Report Template (Tight Summary + `<details>`)
@@ -65,7 +68,7 @@ Addressing these reduces:
 - **<Metric 2>**: **from `<pre>` to `<post>` (`<N>x` smaller/faster)**
 
 <details>
-<summary><b>Detailed Breakdown, Repro Steps & Measurements (AI-assisted)</b></summary>
+<summary><b>Detailed Breakdown, Repro Steps & Measurements</b></summary>
 
 ### Steps to Reproduce
 
@@ -79,6 +82,8 @@ Addressing these reduces:
 | **<Metric>** | `<pre>` | `<post>` | `<pct>%` | **`<N>x`** |
 
 </details>
+
+_Root-cause analysis drafted with AI assistance._
 ```
 
 ## 2. Feature Proposal Template (`draft_github_<owner>_<repo>_issue.md`)

@@ -215,14 +215,15 @@ GitHub state-machine notes, and GraphQL/REST schemas.
   `kscripts pr-triage re-request`.
 - **Stop When Already Queued**: If `<login>` is already in `reviewRequests` and
   all feedback is addressed on the latest commit, **STOP**.
-- **Post-Merge Remote Branch & Release Trunk Verification**: When wrapping up a
-  merged PR (`state == "MERGED"` via `gh pr view <N> --json state,mergeCommit`),
-  check whether its remote head branch still exists—especially
-  `<head_owner>/<repo>:<headRefName>` on contributor forks where upstream
-  auto-delete leaves fork refs behind—and offer deleting it
+- **Post-Merge Cleanup & Release Trunk Verification**: When wrapping up a merged
+  PR (`state == "MERGED"` via `gh pr view <N> --json state,mergeCommit`), remove
+  what the PR created without asking: its clean one-time worktree
+  (`git worktree remove`), its local branch, and, when you own the head
+  repository, its remote head branch if upstream auto-delete left it behind
   (`gh api -X DELETE repos/<head_owner>/<repo>/git/refs/heads/<headRefName>` +
-  `git fetch <remote> --prune`) alongside local worktree/branch cleanup. Before
-  tagging or opening a release PR after stacked merges, fast-forward trunk
+  `git fetch <remote> --prune`). Keep a worktree that has uncommitted changes
+  and report it instead. Before tagging or opening a release PR after stacked
+  merges, fast-forward trunk
   (`git fetch origin && git merge --ff-only origin/<baseRefName>`) and run
   `dart test` on trunk.
 

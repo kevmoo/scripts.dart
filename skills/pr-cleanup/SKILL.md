@@ -2,7 +2,8 @@
 name: pr-cleanup
 description: >-
   Orchestrates multi-repo GitHub pull request, Gerrit CL, local Git worktree,
-  and branch cleanup sweeps alongside active open-PR next-step triage. Use when
+  and branch cleanup sweeps alongside active open-PR next-step triage, with
+  DuckDB recipes for ad-hoc sorting and filtering. Use when
   asked to run a PR cleanup sweep, prune merged worktrees or branches, review
   open PRs and next steps across repositories, or reconcile local checkouts in
   ~/github against GitHub, Gerrit, and active agent sessions. Don't use for
