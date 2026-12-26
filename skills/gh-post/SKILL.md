@@ -184,7 +184,9 @@ read-only subagent given only its persona, role (`N=3`), and publish-form text:
    repository with a prose, style, or proofreading skill/styleguide, also run a
    read-only subagent pass on the **changed documentation files** (`git diff`),
    passing `Local Checkout` and the matching styleguide/`SKILL.md` paths, and
-   apply fixes before Step 4.
+   apply fixes before Step 4. When the repository has no custom styleguide, run
+   `kscripts prose-check --json --profile=auto` (or `/prose-review` for
+   multi-section docs) on changed `.md` files before Step 4.
 
 ### Step 4: Two-Layer Pre-Chew Gate & Approval (Hard Stop)
 

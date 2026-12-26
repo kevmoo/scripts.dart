@@ -70,7 +70,7 @@ final _metaKeyLeadTrimRegex = RegExp(r'^(?:[-*+]|\d+[.)])\s+');
 final class _ProseBlock {
   final int startOffset, headingLevel, bodyRelOffset;
   final String maskedSlice;
-  final bool hasBoldOrItalicLead;
+  final bool hasBoldOrItalicLead, isListItem;
   final int? leadOpenParenOffset;
   final List<(int off, String text, int words, int pills, bool link)> sentences;
 
@@ -82,6 +82,7 @@ final class _ProseBlock {
     this.leadOpenParenOffset,
     this.bodyRelOffset = 0,
     this.sentences = const [],
+    this.isListItem = false,
   ]);
 
   bool get isHeading => headingLevel > 0;
@@ -428,7 +429,7 @@ _ProseBlock? _buildBlock(
   final clean = String.fromCharCodes(sub);
   final rel = clean.substring(bRel).trim().isNotEmpty ? bRel : 0;
   final sents = _splitSents(clean.substring(rel), r.$1 + rel);
-  return _ProseBlock(r.$1, clean, 0, lead, pOff, bRel, sents);
+  return _ProseBlock(r.$1, clean, 0, lead, pOff, bRel, sents, bul.$1);
 }
 
 void _maskTopLevelEnumParens(Uint16List sub) {

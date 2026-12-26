@@ -17,9 +17,9 @@ Reference templates, title examples, and GitHub YAML Issue Form mappings for
 
 Always place `# <Proposed Title>` on Line 1 of the draft artifact (stripped via
 `tail -n +3` when passing `--body-file -` to `gh issue create`), and open Line 1
-of the body directly with the exact problem statement (unlabelled BLUF; no
-`### Summary` or historical preamble). Disclose AI assistance in one closing
-line; never label verbatim tool output as AI-assisted:
+of the body with a direct problem statement (no `### Summary` heading or
+historical preamble). Disclose AI assistance in one closing line; never label
+verbatim tool output as AI-assisted:
 
 ````markdown
 # [subsystem] Imperative or descriptive defect title

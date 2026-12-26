@@ -57,6 +57,30 @@ final _rawCodeSymbolRegex = RegExp(
   r'|\b[A-Za-z0-9_\uE002-]+\.(?:dart|h|cc|cpp|hpp|py|go|rs|kt|java|swift|proto|yaml|json|toml|sh)\b'
   r'|(?:(?<=\s)|^)--[a-z][a-z0-9-]+\b',
 );
+// Advisory plain-English lexical and list checks inspired by ASD-STE100.
+final _bareUrlRegex = RegExp(r'https?://\S+', caseSensitive: false);
+final _aiSlopWordRegex = RegExp(
+  r'(?<![\w-])(?:seamless(?:ly)?|robust(?:ly)?|cutting-edge|effortless(?:ly)?|'
+  r'blazing(?:-\s*|\s+)fast|world-class|state-of-the-art|game-chang(?:ing|ers?)|'
+  r'delv(?:e|es|ed|ing)|tapestry|testament)(?![\w-])',
+  caseSensitive: false,
+);
+final _nominalizationRegex = RegExp(
+  r'(?<![\w-])(?:perform(?:s|ed|ing)?|conduct(?:s|ed|ing)?|'
+  r'carr(?:y|ies|ied|ying)\s+out)\s+(?:a|an|the)\s+'
+  r'[a-z]{2,}(?:tion|sion|ment|ance|ence|ysis)(?![\w-])',
+  caseSensitive: false,
+);
+final _softPhrasalVerbRegex = RegExp(
+  r'(?<![\w-])(?:spin(?:s|ning)?\s+up|spun\s+up|reach(?:es|ed|ing)?\s+out|'
+  r'div(?:es?|ed|ing)\s+into|dove\s+into|kick(?:s|ed|ing)?\s+off|'
+  r'circl(?:es?|ed|ing)\s+back|touch(?:es|ed|ing)?\s+base)(?![\w-])',
+  caseSensitive: false,
+);
+final _danglingConjunctionRegex = RegExp(
+  r'(?<![/\w.-])(and|or)\s*$',
+  caseSensitive: false,
+);
 
 ProseCheckReport _evaluateSmells(
   _ExtractedDoc doc, {
@@ -337,14 +361,17 @@ List<ProseSmell> _blockSmells(
   Set<String> seenLeads,
 ) {
   final leadSm = _leadParenSmell(idx, b, leadCounts, seenLeads);
+  final dangSm = _danglingConjunctionSmell(idx, b);
   final out = <ProseSmell>[
     ?leadSm,
+    ?dangSm,
     ..._emDashSmells(
       idx,
       b.startOffset + b.bodyRelOffset,
       b.maskedSlice.substring(b.bodyRelOffset),
       em,
     ),
+    ..._lexicalSmells(idx, b),
   ];
   if (!b.maskedSlice.contains('(')) return out;
   out.addAll(_nestedSmells(idx, b));
@@ -359,6 +386,45 @@ List<ProseSmell> _blockSmells(
     );
   }
   return out;
+}
+
+ProseSmell? _danglingConjunctionSmell(_LineIndex idx, _ProseBlock b) {
+  if (!b.isListItem) return null;
+  final m = _danglingConjunctionRegex.firstMatch(b.maskedSlice);
+  if (m == null) return null;
+  final at = b.startOffset + m.start;
+  return idx.sm(
+    at,
+    'dangling-conjunction: List item ends with "${m[1]}"',
+    idx.contextEx(at),
+  );
+}
+
+List<ProseSmell> _lexicalSmells(_LineIndex idx, _ProseBlock b) {
+  final raw = b.maskedSlice;
+  final txt = raw.contains('://')
+      ? raw.replaceAllMapped(_bareUrlRegex, (m) => ' ' * m[0]!.length)
+      : raw;
+  return [
+    for (final m in _aiSlopWordRegex.allMatches(txt))
+      idx.sm(
+        b.startOffset + m.start,
+        'ai-slop-word: Filler buzzword "${_clipEx(m[0]!)}"',
+        idx.contextEx(b.startOffset + m.start),
+      ),
+    for (final m in _nominalizationRegex.allMatches(txt))
+      idx.sm(
+        b.startOffset + m.start,
+        'nominalization: Verb + noun phrase "${_clipEx(m[0]!)}"',
+        idx.contextEx(b.startOffset + m.start),
+      ),
+    for (final m in _softPhrasalVerbRegex.allMatches(txt))
+      idx.sm(
+        b.startOffset + m.start,
+        'soft-phrasal-verb: Vague phrasal verb "${_clipEx(m[0]!)}"',
+        idx.contextEx(b.startOffset + m.start),
+      ),
+  ];
 }
 
 List<ProseSmell> _nestedSmells(_LineIndex idx, _ProseBlock b) {
