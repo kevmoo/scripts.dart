@@ -4,11 +4,15 @@ description: >-
   Audits Markdown and plain-text documents for prose readability smells,
   comprehension barriers, missing reader asks, and structural drift, then guides
   surgical causal-English remediation. Use when invoking /prose-review or
-  reviewing design docs, PRDs, RFCs, strategy memos, analytical readouts, and
-  READMEs before sharing or publishing. Don't use for reviewing code diffs (use
-  pr-review), triaging existing pull request comments or CI failures (use
-  pr-triage), or checking quick 3-line triage clarity on short issues and pull
-  requests (use cold-read).
+  reviewing design docs, PRDs, RFCs, strategy memos, analytical readouts,
+  runbooks, and READMEs before sharing or publishing. Don't use for reviewing code diffs (use pr-review), triaging existing pull request comments
+  or CI failures (use pr-triage), or checking quick 3-line triage clarity on
+  short issues and pull requests (use cold-read).
+key_features:
+  - Deterministic prose smell scanning across four calibrated document profiles
+  - Inquisitor false-positive filtering for CLI, API, and technical idioms
+  - Clean-room fresh-context blind reader audit for semantic barriers
+  - Bounded 2-pass plain causal-English remediation with fact preservation
 ---
 
 # Prose & Document Clarity Reviewer (`/prose-review`)
@@ -89,8 +93,10 @@ cat /path/to/draft.md | kscripts prose-check --json -
      `boldLeadPct`, `maxConsecutiveBoldLeads`, `maxTableCols`,
      `maxTableCellWords`), profile-calibrated `thresholds`, `profileReason`,
      `totalSmellCountsById`, and `line:column` hotspots in `~15 ms`
-     (`~350 tokens`). Never leak `prose-check` output into Step 3's blind
-     reader.
+     (`~350 tokens`). Also flags advisory (`smell`-tier) plain-English lexical
+     and list smells (`ai-slop-word`, `nominalization`, `soft-phrasal-verb`,
+     `dangling-conjunction`). Never leak `prose-check` output into Step 3's
+     blind reader.
 
 ### Step 2: Hotspot Sanity Check & Inquisitor Smell Dismissal
 
@@ -104,9 +110,11 @@ three **Inquisitor Dismissal Filters** before scoring:
   exit/HTTP status literals (`` `1.2.0` ``, `` `78` ``, `` `200 OK` ``),
   `Framework/Language` pairs and `org/repo` slugs, CLI option/config
   type-default tuples (`(bool, default true)`), API signatures, config tables,
-  and `code-pill-soup` or `paren-word-share` totals driven by enumerating CLI
-  flags, paths, and config keys in `readme`, `technical`, or CLI/API sections of
-  `spec` docs.
+  literal technical terms or quoted UI/API copy flagged by `ai-slop-word`,
+  `nominalization`, or `soft-phrasal-verb` (for example, statistical `"robust"`
+  estimators or verbatim error text), and `code-pill-soup` or `paren-word-share`
+  totals driven by enumerating CLI flags, paths, and config keys in `readme`,
+  `technical`, or CLI/API sections of `spec` docs.
 - **`[DISMISSED: INTENTIONAL_EMPHASIS]`**: Bounded `3`-to-`5` item
   `**Option A**:` lists, repeated structured ledger labels across parallel
   sections, short term definitions, deliberate rhetorical contrasts, or uniform
@@ -119,20 +127,23 @@ Record the dismissed count and filter breakdown in the report summary.
 
 ### Step 3: Fresh-Context Blind Reader Pass & Citation Verification
 
-Spawn **one** strictly read-only subagent (`EnableWriteTools: false`, or an
-isolated read-only `Explore` / `research` helper agent with file-read access
-only, no shell commands, and zero authoring-conversation context):
+Spawn **one** strictly read-only, tool-restricted subagent
+(`EnableWriteTools: false`, `EnableMCPTools: false`, no shell execution, and
+zero authoring-conversation context; prefer a custom read-only subagent over an
+unrestricted helper with repository code-search or shell access):
 
 1. **Inline the Rubric (and Guard Against Prompt Truncation)**: Read
    [references/blind_reader_prompt.md](references/blind_reader_prompt.md)
    yourself and paste its full instructions **inline** into the subagent's
-   prompt alongside `Profile`, target `Audience`, and the target file path so
-   the subagent's **single** `read_file` call reads only the target document.
-   For small exported snapshots (`<= 30 KB` / `~250` lines) outside a built-in
+   prompt alongside `Profile`, target `Audience`, and the target file path—
+   forbidding directory probes, code searches, and MCP tool calls so the
+   subagent's **single** `read_file` call reads only the target document. For
+   small exported snapshots (`<= 30 KB` / `~250` lines) outside a built-in
    subagent's workspace sandbox, you may pass `1: ...`-prefixed physical lines
    inline; for larger documents (`> 30 KB`), never inline the document body—use
-   a custom read-only subagent (`EnableWriteTools: false`) that calls
-   `read_file` directly on the scratch file path.
+   a custom read-only subagent (`EnableWriteTools: false`,
+   `EnableMCPTools: false`, no shell) that calls `read_file` directly on the
+   scratch file path.
 2. **Audit the Five Semantic Failure Modes** (full criteria and examples in
    [references/blind_reader_prompt.md](references/blind_reader_prompt.md)):
    `30s Purpose, Reader Ask & Tone`,
@@ -166,8 +177,10 @@ Every kept finding carries **both** an Urgency tier and a Certainty level:
     per-section template wrappers or defensive preamble bloat, bucket-stuffed
     user journeys, or TDD weeds in a spec).
   - `🧹 P2 Polish`: Isolated prose em-dashes, minor backtick nits, `6-7` column
-    tables, or a single `29-35w` semicolon sentence. **Suppress `P2` completely
-    if zero `P0` or `P1` findings exist!**
+    tables, a single `29-35w` semicolon sentence, or isolated `smell`-tier
+    `ai-slop-word`, `nominalization`, `soft-phrasal-verb`, and
+    `dangling-conjunction` hits (escalate to `P1` only when pervasive across a
+    section). **Suppress `P2` completely if zero `P0` or `P1` findings exist!**
 - **Certainty**:
   - `High`: Backed by `prose-check` metrics verified in context, exact
     conflicting line quotes (`L28` vs. `L67`), or an objectively absent purpose
@@ -226,7 +239,20 @@ available):
    `- **Label**:` bullet walls into 2-to-4 sentence paragraphs, split or trim
    `8+` column tables, move 80-word owner/repo bullets into a table, flatten
    `<= 2x2` micro-tables, and preserve Tier 2 comment anchors via per-paragraph
-   edits.
+   edits. Apply these sentence-level plain-English rules (inspired by
+   ASD-STE100) without adding semicolons or imposing a rigid sentence-length cap
+   on narrative prose:
+   - **Active verbs over nominalizations & soft phrasal verbs**: Rewrite
+     `perform an analysis` as `analyze`, replace vague phrasal verbs (`spin up`
+     -> `start`, `dive into` -> `inspect`), cut unearned buzzwords
+     (`ai-slop-word`), and remove dangling list-item conjunctions (`... and`).
+   - **One term per concept**: Reuse one consistent name for each component,
+     flag, or artifact instead of rotating synonyms across paragraphs.
+   - **Procedural runbook steps (`technical` / `readme`)**: Place conditions
+     before actions (`If the lock exists, delete it.`) and keep procedural
+     instructions to one action per step (`<= 20` words).
+   - **Stable symbol citations**: In evergreen docs, cite repo-relative path +
+     symbol name instead of fragile line numbers that drift on edits.
 2. **Pass 2 (`prose-check` & Fact-Preservation Delta Pass)**: Re-run
    `kscripts prose-check --json --profile=<profile> --top=0 <path>`. Require
    **`0` newly introduced `high`-severity smells** (`paired-em-dash`,
@@ -234,5 +260,6 @@ available):
    `staccato-cadence`, `wide-table` `8+` cols) and fix **every** remaining
    non-dismissed `high` smell (leaving only irreducible
    `[DISMISSED: REFERENCE_IDIOM]` CLI/code spans), while confirming **zero lost
-   facts, links, numbers, or modal qualifiers** (`proposed` vs. `shipped`,
-   `projected` vs. `committed`). Stop after Pass 2.
+   facts, links, numbers, or modal qualifiers** (`"may have failed"` vs.
+   `"failed"`, `proposed` vs. `shipped`, `projected` vs. `committed`). Stop
+   after Pass 2.

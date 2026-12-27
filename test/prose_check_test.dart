@@ -1002,4 +1002,133 @@ Follow-up paragraph stays separate.
           .isFalse;
     });
   });
+
+  group('Plain-English lexical & list smells (advisory)', () {
+    test('ai-slop-word flags filler buzzwords and skips code, URLs, flags, '
+        'and headings', () {
+      const doc = '''
+## Robust Cutting-Edge Architecture
+
+```dart
+final mode = 'seamless robust delving tapestry testament';
+```
+
+Keep `seamless`, `robust`, `blazing-fast`, --robust, my-robust-tool,
+robust_mode, robust\\_mode, lib/src/robust/runner.dart, robust.dart,
+[docs](https://example.com/cutting-edge/world-class),
+<https://example.com/tapestry>, https://example.com/state-of-the-art, and
+gs://bucket/cutting-edge/run clean.
+
+This API is ⟦ai-slop-word: robust⟧.
+
+Our ⟦ai-slop-word: seamless⟧, ⟦ai-slop-word: seamlessly⟧ integrated,
+⟦ai-slop-word: robust⟧, and ⟦ai-slop-word: robustly⟧ tested engine is
+⟦ai-slop-word: cutting-edge⟧, ⟦ai-slop-word: effortless⟧, and
+⟦ai-slop-word: effortlessly⟧ ⟦ai-slop-word: blazing-fast⟧.
+
+Its ⟦ai-slop-word: blazing
+fast⟧ runtime is ⟦ai-slop-word: world-class⟧,
+⟦ai-slop-word: state-of-the-art⟧, ⟦ai-slop-word: game-changing⟧, and a
+⟦ai-slop-word: game-changer⟧.
+
+We ⟦ai-slop-word: delve⟧, ⟦ai-slop-word: delves⟧, ⟦ai-slop-word: delved⟧, and
+keep ⟦ai-slop-word: delving⟧ into a ⟦ai-slop-word: tapestry⟧ that stands as a
+⟦ai-slop-word: testament⟧ to speed.
+''';
+      final rep = assertProseSmells(doc, profile: ProseProfile.technical);
+      check(rep.highSmellCount).equals(0);
+      for (final s in rep.smells) {
+        check(s.severity).equals(SmellSeverity.smell);
+      }
+    });
+
+    test('nominalization flags verb + nominalized noun and skips plain nouns, '
+        'code, and headings', () {
+      const doc = '''
+## Perform an Analysis
+
+We perform a check, conduct a review, carry out the plan, perform a version
+check, conduct a performance audit, and perform a function cleanly.
+Skip `perform an analysis` and `carry out a migration`.
+
+We ⟦nominalization: perform an analysis⟧ of the logs,
+⟦nominalization: performs a validation⟧, and
+⟦nominalization: performed the assessment⟧.
+
+Teams ⟦nominalization: conduct an evaluation⟧,
+⟦nominalization: conducts a discussion⟧, and
+⟦nominalization: conducted an investigation⟧.
+
+Scripts ⟦nominalization: carry out an inference⟧,
+⟦nominalization: carries out the migration⟧, and
+⟦nominalization: carried out a
+deployment⟧.
+''';
+      final rep = assertProseSmells(doc, profile: ProseProfile.technical);
+      check(rep.highSmellCount).equals(0);
+      for (final s in rep.smells) {
+        check(s.severity).equals(SmellSeverity.smell);
+      }
+    });
+
+    test('soft-phrasal-verb flags vague idioms and skips stand up, kickoff, '
+        'code, and headings', () {
+      const doc = '''
+## Dive Into Setup
+
+Teams stand up servers, set up caches, back up state, clean up files, and hold
+a kickoff with `spin up` and https://example.com/reach-out cleanly.
+
+First ⟦soft-phrasal-verb: spin up⟧, ⟦soft-phrasal-verb: spins up⟧,
+⟦soft-phrasal-verb: spinning
+up⟧, and ⟦soft-phrasal-verb: spun up⟧ workers.
+
+Next ⟦soft-phrasal-verb: reach out⟧, ⟦soft-phrasal-verb: reaches out⟧,
+⟦soft-phrasal-verb: reached out⟧, and ⟦soft-phrasal-verb: reaching out⟧ early.
+
+Then ⟦soft-phrasal-verb: dive into⟧, ⟦soft-phrasal-verb: dives into⟧,
+⟦soft-phrasal-verb: dived into⟧, ⟦soft-phrasal-verb: diving into⟧, and
+⟦soft-phrasal-verb: dove into⟧ logs.
+
+Also ⟦soft-phrasal-verb: kick off⟧, ⟦soft-phrasal-verb: kicks off⟧,
+⟦soft-phrasal-verb: kicked off⟧, and ⟦soft-phrasal-verb: kicking off⟧ builds.
+
+Finally ⟦soft-phrasal-verb: circle back⟧, ⟦soft-phrasal-verb: circles back⟧,
+⟦soft-phrasal-verb: circled back⟧, ⟦soft-phrasal-verb: circling back⟧,
+⟦soft-phrasal-verb: touch base⟧, ⟦soft-phrasal-verb: touches base⟧,
+⟦soft-phrasal-verb: touched base⟧, and ⟦soft-phrasal-verb: touching base⟧.
+''';
+      final rep = assertProseSmells(doc, profile: ProseProfile.technical);
+      check(rep.highSmellCount).equals(0);
+      for (final s in rep.smells) {
+        check(s.severity).equals(SmellSeverity.smell);
+      }
+    });
+
+    test('dangling-conjunction flags list items ending in and/or and skips '
+        'wrapped items, code, links, paragraphs, and headings', () {
+      const doc = '''
+## Heading Ending in Or
+
+Regular paragraph ending in and
+
+- Multi-line item wrapping on and
+  continuing cleanly on the next line.
+- Supports `and`
+- Compare a and `b`
+- See [docs](https://example.com/and)
+- Path ends with pkg/or
+- First item, ⟦dangling-conjunction: and⟧   
+1. Second item ⟦dangling-conjunction: or⟧
+- [x] Task item ⟦dangling-conjunction: and⟧
+- Multi-line item wrapping
+  to end with ⟦dangling-conjunction: or⟧
+''';
+      final rep = assertProseSmells(doc, profile: ProseProfile.technical);
+      check(rep.highSmellCount).equals(0);
+      for (final s in rep.smells) {
+        check(s.severity).equals(SmellSeverity.smell);
+      }
+    });
+  });
 }
