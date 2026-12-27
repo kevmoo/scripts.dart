@@ -58,23 +58,42 @@ final _rawCodeSymbolRegex = RegExp(
   r'|(?:(?<=\s)|^)--[a-z][a-z0-9-]+\b',
 );
 // Advisory plain-English lexical and list checks inspired by ASD-STE100.
-final _bareUrlRegex = RegExp(r'https?://\S+', caseSensitive: false);
+final _bareUrlRegex = RegExp(r'[a-z][a-z0-9+.-]*://\S+', caseSensitive: false);
 final _aiSlopWordRegex = RegExp(
-  r'(?<![\w-])(?:seamless(?:ly)?|robust(?:ly)?|cutting-edge|effortless(?:ly)?|'
-  r'blazing(?:-\s*|\s+)fast|world-class|state-of-the-art|game-chang(?:ing|ers?)|'
-  r'delv(?:e|es|ed|ing)|tapestry|testament)(?![\w-])',
+  r'(?<![/\w\uE002-])(?:seamless(?:ly)?|robust(?:ly)?|cutting-edge|'
+  r'effortless(?:ly)?|blazing(?:-\s*|\s+)fast|world-class|state-of-the-art|'
+  r'game-chang(?:ing|ers?)|delv(?:e|es|ed|ing)|tapestry|testament)'
+  r'(?![/\w\uE002-])(?!\.\w)',
   caseSensitive: false,
 );
 final _nominalizationRegex = RegExp(
-  r'(?<![\w-])(?:perform(?:s|ed|ing)?|conduct(?:s|ed|ing)?|'
+  r'(?<![/\w\uE002-])(?:perform(?:s|ed|ing)?|conduct(?:s|ed|ing)?|'
   r'carr(?:y|ies|ied|ying)\s+out)\s+(?:a|an|the)\s+'
-  r'[a-z]{2,}(?:tion|sion|ment|ance|ence|ysis)(?![\w-])',
+  r'([a-z]{2,}(?:tion|sion|ment|ance|ence|ysis))'
+  r'(?![/\w\uE002-])(?!\.\w)'
+  r'(?=\s*(?:$|[^\w\s])|\s+(?:of|on|in|to|for|with|by|from|at|into|onto|over|'
+  r'under|across|against|after|before|during|through|via|without|about|between|'
+  r'within|and|or|but|so|nor|yet|that|which|who|when|where|while|if|unless|'
+  r'because|as|than|until|once|using|then|instead|first|next|here|there|now|'
+  r'today|[a-z]+ly)\b)',
   caseSensitive: false,
 );
+const _concreteNominalNouns = {
+  'version',
+  'function',
+  'session',
+  'instance',
+  'reference',
+  'sequence',
+  'statement',
+  'element',
+  'segment',
+};
 final _softPhrasalVerbRegex = RegExp(
-  r'(?<![\w-])(?:spin(?:s|ning)?\s+up|spun\s+up|reach(?:es|ed|ing)?\s+out|'
+  r'(?<![/\w\uE002-])(?:spin(?:s|ning)?\s+up|spun\s+up|reach(?:es|ed|ing)?\s+out|'
   r'div(?:es?|ed|ing)\s+into|dove\s+into|kick(?:s|ed|ing)?\s+off|'
-  r'circl(?:es?|ed|ing)\s+back|touch(?:es|ed|ing)?\s+base)(?![\w-])',
+  r'circl(?:es?|ed|ing)\s+back|touch(?:es|ed|ing)?\s+base)'
+  r'(?![/\w\uE002-])(?!\.\w)',
   caseSensitive: false,
 );
 final _danglingConjunctionRegex = RegExp(
@@ -413,11 +432,12 @@ List<ProseSmell> _lexicalSmells(_LineIndex idx, _ProseBlock b) {
         idx.contextEx(b.startOffset + m.start),
       ),
     for (final m in _nominalizationRegex.allMatches(txt))
-      idx.sm(
-        b.startOffset + m.start,
-        'nominalization: Verb + noun phrase "${_clipEx(m[0]!)}"',
-        idx.contextEx(b.startOffset + m.start),
-      ),
+      if (!_concreteNominalNouns.contains(m[1]!.toLowerCase()))
+        idx.sm(
+          b.startOffset + m.start,
+          'nominalization: Verb + noun phrase "${_clipEx(m[0]!)}"',
+          idx.contextEx(b.startOffset + m.start),
+        ),
     for (final m in _softPhrasalVerbRegex.allMatches(txt))
       idx.sm(
         b.startOffset + m.start,
@@ -539,6 +559,7 @@ List<ProseSmell> _slashSmells(_LineIndex idx, (int, String, int, int, bool) s) {
   if (firstSlash < 0 || firstSlash == s.$2.lastIndexOf('/')) return const [];
   final u = Uint16List.fromList(s.$2.codeUnits);
   if (s.$5) _maskRegexMatches(u, _linkSlugLabelRegex);
+  if (s.$2.contains('://')) _maskRegexMatches(u, _bareUrlRegex);
   _maskDomainOrRepoPaths(u);
   if (s.$4 >= 2) _maskRegexMatches(u, _codeSlashChainRegex);
   final rem = String.fromCharCodes(u), f2 = rem.indexOf('/');

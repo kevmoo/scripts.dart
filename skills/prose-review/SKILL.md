@@ -5,8 +5,7 @@ description: >-
   comprehension barriers, missing reader asks, and structural drift, then guides
   surgical causal-English remediation. Use when invoking /prose-review or
   reviewing design docs, PRDs, RFCs, strategy memos, analytical readouts,
-  runbooks, READMEs, and PR/CL docs before sharing or publishing. Don't use for
-  reviewing code diffs (use pr-review), triaging existing pull request comments
+  runbooks, and READMEs before sharing or publishing. Don't use for reviewing code diffs (use pr-review), triaging existing pull request comments
   or CI failures (use pr-triage), or checking quick 3-line triage clarity on
   short issues and pull requests (use cold-read).
 key_features:
@@ -254,9 +253,6 @@ available):
      instructions to one action per step (`<= 20` words).
    - **Stable symbol citations**: In evergreen docs, cite repo-relative path +
      symbol name instead of fragile line numbers that drift on edits.
-   - **Epistemic modality protection**: Keep hedged or uncertain claims hedged
-     (`may have failed`, `likely`, `proposed` vs. `shipped`); never flatten a
-     hypothesis into a bare assertion.
 2. **Pass 2 (`prose-check` & Fact-Preservation Delta Pass)**: Re-run
    `kscripts prose-check --json --profile=<profile> --top=0 <path>`. Require
    **`0` newly introduced `high`-severity smells** (`paired-em-dash`,
@@ -264,5 +260,6 @@ available):
    `staccato-cadence`, `wide-table` `8+` cols) and fix **every** remaining
    non-dismissed `high` smell (leaving only irreducible
    `[DISMISSED: REFERENCE_IDIOM]` CLI/code spans), while confirming **zero lost
-   facts, links, numbers, or modal qualifiers** (`proposed` vs. `shipped`,
-   `projected` vs. `committed`). Stop after Pass 2.
+   facts, links, numbers, or modal qualifiers** (`"may have failed"` vs.
+   `"failed"`, `proposed` vs. `shipped`, `projected` vs. `committed`). Stop
+   after Pass 2.
